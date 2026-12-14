@@ -1,0 +1,2078 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#121218">
+    <meta name="color-scheme" content="dark light">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Finance Manager">
+    <meta name="format-detection" content="telephone=no">
+    <title>Work & Personal Finance Manager</title>
+    <!-- Chart.js CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.js"></script>
+    <!-- SheetJS (XLSX) CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <style>
+        :root {
+            --bg-outer: #0a0a0c;
+            --bg-dashboard: #121218;
+            --bg-sidebar: #171720;
+            --bg-card: #1c1c26;
+            --text-dark: #f0f0f5;
+            --text-muted: #a0a0b0;
+            --pill-active: rgba(155, 81, 224, 0.25);
+            --border-light: #2b2b3b;
+            --table-header-bg: #222230;
+            --shadow-soft: 0 4px 20px rgba(0, 0, 0, 0.6);
+            --radius-card: 14px;
+            --accent-purple: #9b51e0;
+            --credit-green: #4caf50;
+            --debit-red: #f44336;
+            --pending-orange: #ff9800;
+            --chart-grid: #2a2a38;
+            --chart-text: #a0a0b0;
+            color-scheme: dark;
+        }
+
+        body.light-theme {
+            color-scheme: light;
+            --bg-outer: #eef0f5;
+            --bg-dashboard: #f4f6fa;
+            --bg-sidebar: #ffffff;
+            --bg-card: #ffffff;
+            --text-dark: #1f2937;
+            --text-muted: #6b7280;
+            --pill-active: rgba(155, 81, 224, 0.15);
+            --border-light: #e5e7eb;
+            --table-header-bg: #f3f4f6;
+            --shadow-soft: 0 4px 20px rgba(0, 0, 0, 0.05);
+            --chart-grid: #e5e7eb;
+            --chart-text: #6b7280;
+        }
+
+        * { 
+            box-sizing: border-box; 
+            margin: 0; 
+            padding: 0; 
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; 
+        }
+
+        html, body {
+            width: 100%;
+            height: 100vh;
+            height: 100dvh;
+            -webkit-text-size-adjust: 100%;
+            text-size-adjust: 100%;
+            -webkit-tap-highlight-color: transparent;
+            overflow: hidden;
+            background-color: var(--bg-outer);
+            transition: background-color 0.3s ease, color 0.3s ease;
+        }
+
+        .dashboard {
+            width: 100%;
+            height: 100vh;
+            height: 100dvh;
+            background: var(--bg-dashboard);
+            display: flex;
+            position: relative;
+            overflow: hidden;
+            transition: background 0.3s ease;
+        }
+
+        /* SIDEBAR OVERLAY FOR MOBILE / TABLET */
+        .sidebar-overlay {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0, 0, 0, 0.6);
+            -webkit-backdrop-filter: blur(3px);
+            backdrop-filter: blur(3px);
+            z-index: 99;
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+            transition: opacity 0.3s ease, visibility 0s linear 0.3s;
+        }
+        .sidebar-overlay.active {
+            opacity: 1;
+            visibility: visible;
+            pointer-events: auto;
+            transition: opacity 0.3s ease, visibility 0s;
+        }
+
+        /* SIDEBAR / DRAWER */
+        aside {
+            width: 260px;
+            background: var(--bg-sidebar);
+            padding: 24px 18px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            border-right: 1px solid var(--border-light);
+            flex-shrink: 0;
+            height: 100%;
+            overflow-y: auto;
+            transition: transform 0.3s ease, background 0.3s ease, border-color 0.3s ease;
+            z-index: 100;
+        }
+
+        .logo-box {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding-left: 8px;
+            margin-bottom: 24px;
+            font-weight: 700;
+            font-size: 1.1rem;
+            letter-spacing: 0.5px;
+            color: var(--text-dark);
+        }
+
+        .logo-box span { color: var(--accent-purple); }
+
+        .nav-section { display: flex; flex-direction: column; gap: 8px; }
+
+        .nav-link {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 11px 14px;
+            border-radius: 10px;
+            color: var(--text-dark);
+            text-decoration: none;
+            font-size: 0.9rem;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .nav-link-content { display: flex; align-items: center; gap: 12px; }
+        .nav-link.active { background-color: var(--pill-active); color: var(--accent-purple); font-weight: 600; border: 1px solid rgba(155, 81, 224, 0.3); }
+        .nav-link:hover:not(.active) { background-color: rgba(155, 81, 224, 0.08); }
+        .nav-link svg { width: 18px; height: 18px; stroke: currentColor; stroke-width: 1.8; fill: none; }
+        
+        .chevron-icon {
+            width: 14px !important;
+            height: 14px !important;
+            transition: transform 0.2s ease;
+        }
+        .nav-link.dropdown-open .chevron-icon { transform: rotate(180deg); }
+
+        /* SUBMENU DROPDOWN */
+        .nav-submenu {
+            display: none;
+            flex-direction: column;
+            gap: 6px;
+            padding-left: 14px;
+            padding-top: 6px;
+            padding-bottom: 4px;
+        }
+        .nav-submenu.open { display: flex; }
+
+        .dropdown-action-btn, .dropdown-reset-btn {
+            color: white;
+            border: none;
+            border-radius: 8px;
+            padding: 9px 12px;
+            cursor: pointer;
+            font-size: 0.82rem;
+            font-weight: 600;
+            text-align: left;
+            width: 100%;
+            transition: opacity 0.2s, background 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .dropdown-action-btn { background: var(--accent-purple); }
+        .dropdown-action-btn:hover { opacity: 0.85; }
+        .dropdown-action-btn svg, .dropdown-reset-btn svg { width: 15px; height: 15px; stroke: white; stroke-width: 2; fill: none; }
+
+        .dropdown-reset-btn { background: #d9534f; margin-top: 4px; }
+        .dropdown-reset-btn:hover { background: #c9302c; }
+
+        /* MAIN CONTENT AREA */
+        main {
+            flex: 1;
+            padding: 20px 28px;
+            display: flex;
+            flex-direction: column;
+            gap: 18px;
+            height: 100%;
+            overflow-y: auto;
+            min-width: 0;
+        }
+
+        header { 
+            display: flex; 
+            justify-content: space-between; 
+            align-items: center; 
+            flex-shrink: 0;
+            background: var(--bg-card);
+            padding: 14px 20px;
+            border-radius: var(--radius-card);
+            border: 1px solid var(--border-light);
+            box-shadow: var(--shadow-soft);
+            transition: background 0.3s ease, border-color 0.3s ease;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        .header-left {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+
+        .burger-btn {
+            background: none;
+            border: none;
+            cursor: pointer;
+            display: none;
+            flex-direction: column;
+            justify-content: space-between;
+            width: 24px;
+            height: 18px;
+            padding: 0;
+        }
+        .burger-btn span {
+            width: 100%;
+            height: 2px;
+            background-color: var(--text-dark);
+            border-radius: 2px;
+            transition: 0.3s;
+        }
+
+        .header-title { font-size: 1.1rem; font-weight: 700; color: var(--text-dark); }
+        .header-right { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+
+        .header-filter-select, .header-custom-date {
+            background: var(--bg-dashboard);
+            color: var(--text-dark);
+            border: 1px solid var(--border-light);
+            padding: 7px 12px;
+            border-radius: 8px;
+            font-size: 0.82rem;
+            outline: none;
+        }
+
+        .search-container { position: relative; display: flex; align-items: center; flex-grow: 1; max-width: 240px; }
+        .search-container input {
+            background: var(--bg-dashboard);
+            color: var(--text-dark);
+            border: 1px solid var(--border-light);
+            padding: 7px 12px 7px 32px;
+            border-radius: 8px;
+            font-size: 0.82rem;
+            width: 100%;
+            outline: none;
+        }
+        .search-container svg { position: absolute; left: 10px; width: 14px; height: 14px; stroke: var(--text-muted); stroke-width: 2; fill: none; }
+
+        /* TOGGLE SWITCH STYLES FOR THEME */
+        .theme-switch-container { display: flex; align-items: center; gap: 8px; }
+        .theme-switch { position: relative; display: inline-block; width: 50px; height: 26px; }
+        .theme-switch input { opacity: 0; width: 0; height: 0; }
+
+        .slider-switch {
+            position: absolute;
+            cursor: pointer;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background-color: var(--bg-dashboard);
+            border: 1px solid var(--border-light);
+            transition: .3s ease;
+            border-radius: 30px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 5px;
+        }
+
+        .slider-switch:before {
+            position: absolute;
+            content: "";
+            height: 18px;
+            width: 18px;
+            left: 3px;
+            bottom: 3px;
+            background-color: var(--accent-purple);
+            transition: .3s cubic-bezier(0.4, 0, 0.2, 1);
+            border-radius: 50%;
+            z-index: 2;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+        }
+
+        input:checked + .slider-switch:before { transform: translateX(24px); }
+        .slider-switch svg { width: 13px; height: 13px; stroke: var(--text-muted); stroke-width: 2; fill: none; z-index: 1; }
+
+        /* CARDS & METRICS */
+        .metrics-grid { 
+            display: grid; 
+            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); 
+            gap: 14px; 
+            flex-shrink: 0; 
+        }
+        .metric-card { 
+            background: var(--bg-card); 
+            border-radius: var(--radius-card); 
+            padding: 16px; 
+            box-shadow: var(--shadow-soft); 
+            text-align: center; 
+            min-width: 0; 
+            border: 1px solid var(--border-light); 
+            transition: background 0.3s ease, border-color 0.3s ease; 
+        }
+        .metric-title { font-size: 0.82rem; font-weight: 600; color: var(--text-muted); margin-bottom: 4px; }
+        .metric-value { font-size: 1.4rem; font-weight: 800; color: var(--text-dark); margin-bottom: 2px; }
+        .metric-sub { font-size: 0.75rem; color: var(--text-muted); }
+
+        .card-box {
+            background: var(--bg-card);
+            border-radius: var(--radius-card);
+            padding: 16px 20px;
+            box-shadow: var(--shadow-soft);
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            border: 1px solid var(--border-light);
+            flex-shrink: 0;
+            transition: background 0.3s ease, border-color 0.3s ease;
+        }
+
+        .card-box h3 { font-size: 0.9rem; font-weight: 700; color: var(--text-dark); margin-bottom: 12px; flex-shrink: 0; }
+
+        .chart-container-box {
+            height: 200px; 
+            position: relative; 
+            width: 100%;
+        }
+
+        /* SCREEN VIEWS */
+        .screen-view { display: none; flex-direction: column; gap: 16px; width: 100%; min-width: 0; }
+        .screen-view.active-screen { display: flex; }
+
+        .overview-row {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 14px;
+        }
+
+        /* TABLES & RESPONSIVE SCROLL */
+        .table-container {
+            max-height: 240px;
+            overflow-y: auto;
+            overflow-x: auto;
+            width: 100%;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        table { width: 100%; border-collapse: collapse; min-width: 500px; }
+        th { 
+            background: var(--table-header-bg); 
+            text-align: left; 
+            padding: 10px 12px; 
+            font-size: 0.78rem; 
+            color: var(--text-dark); 
+            font-weight: 600; 
+            position: sticky; 
+            top: 0; 
+            z-index: 1; 
+            transition: background 0.3s ease; 
+        }
+        th:first-child { border-top-left-radius: 8px; border-bottom-left-radius: 8px; }
+        th:last-child { border-top-right-radius: 8px; border-bottom-right-radius: 8px; }
+        td { padding: 10px 12px; border-bottom: 1px solid var(--border-light); font-size: 0.82rem; color: var(--text-dark); white-space: nowrap; }
+        .empty-row { text-align: center; color: var(--text-muted); font-style: italic; }
+
+        .badge-credit, .badge-completed { font-weight: 700; color: var(--credit-green); }
+        .badge-debit { font-weight: 700; color: var(--debit-red); }
+        .badge-pending { font-weight: 700; color: var(--pending-orange); }
+
+        /* BUTTONS */
+        .edit-btn, .delete-btn {
+            border: none;
+            border-radius: 6px;
+            padding: 6px 12px;
+            cursor: pointer;
+            font-size: 0.78rem;
+            font-weight: 600;
+            transition: opacity 0.2s;
+            color: white;
+        }
+        .edit-btn { background: #f0ad4e; margin-right: 4px; }
+        .delete-btn { background: #d9534f; }
+        .edit-btn:hover, .delete-btn:hover { opacity: 0.85; }
+
+        /* RESPONSIVE FORMS */
+        .work-form-container {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            margin-top: 12px;
+            flex-shrink: 0;
+        }
+        .form-inputs-row {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+            gap: 10px;
+        }
+        .form-inputs-row input, .form-inputs-row select {
+            padding: 9px 12px;
+            border: 1px solid var(--border-light);
+            border-radius: 8px;
+            font-size: 0.85rem;
+            outline: none;
+            background: var(--bg-dashboard);
+            color: var(--text-dark);
+            width: 100%;
+        }
+        .add-job-btn {
+            background: var(--accent-purple);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-weight: 600;
+            padding: 10px 20px;
+            cursor: pointer;
+            font-size: 0.88rem;
+            transition: opacity 0.2s;
+        }
+        .add-job-btn:hover { opacity: 0.85; }
+
+
+        /* LOGIN SCREEN + SIDEBAR USER */
+        .login-screen {
+            position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+            z-index: 400;
+            display: none;
+            align-items: center; justify-content: center;
+            padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+            background: var(--bg-outer);
+            overflow-y: auto;
+        }
+        .login-screen.open { display: flex; }
+        .login-box {
+            width: 100%; max-width: 380px;
+            background: var(--bg-card); color: var(--text-dark);
+            border: 1px solid var(--border-light); border-radius: var(--radius-card);
+            box-shadow: var(--shadow-soft);
+            padding: 26px 22px;
+        }
+        .login-box h2 { font-size: 1.15rem; margin-bottom: 4px; }
+        .login-box h2 span { color: var(--accent-purple); }
+        .login-sub { font-size: 0.85rem; color: var(--text-muted); margin-bottom: 18px; }
+        .login-box label { display: block; font-size: 0.78rem; font-weight: 600; color: var(--text-muted); margin: 12px 0 5px; }
+        .login-box input {
+            width: 100%; min-height: 44px; padding: 10px 12px;
+            font-size: 16px; color: var(--text-dark);
+            background: var(--bg-dashboard); border: 1px solid var(--border-light); border-radius: 8px; outline: none;
+        }
+        .login-box input:focus { border-color: var(--accent-purple); }
+        .login-error { color: var(--debit-red); font-size: 0.85rem; min-height: 1.3em; margin: 12px 0; overflow-wrap: anywhere; }
+        .login-status { font-size: 0.9rem; color: var(--text-muted); padding: 8px 0; }
+        .login-box [hidden] { display: none !important; }
+        .login-box .add-job-btn { width: 100%; min-height: 46px; }
+
+        .sidebar-user { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border-light); display: flex; flex-direction: column; gap: 10px; flex-shrink: 0; }
+        .sidebar-user-name { font-size: 0.82rem; color: var(--text-muted); padding-left: 6px; overflow-wrap: anywhere; }
+        .logout-btn {
+            background: var(--bg-dashboard); color: var(--text-dark);
+            border: 1px solid var(--border-light); border-radius: 8px;
+            padding: 9px 12px; min-height: 44px; font-size: 0.85rem; font-weight: 600; cursor: pointer; text-align: center;
+        }
+
+        /* IN-PAGE DIALOG (replaces alert/confirm, which are blocked in many embedded views) */
+        .dialog-backdrop {
+            position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+            z-index: 300;
+            display: none;
+            align-items: center; justify-content: center;
+            padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+            background: rgba(0, 0, 0, 0.6);
+            -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px);
+        }
+        .dialog-backdrop.open { display: flex; }
+        .dialog-box {
+            width: 100%; max-width: 380px;
+            background: var(--bg-card); color: var(--text-dark);
+            border: 1px solid var(--border-light); border-radius: var(--radius-card);
+            box-shadow: var(--shadow-soft);
+            padding: 20px;
+        }
+        .dialog-message { font-size: 0.95rem; line-height: 1.45; margin-bottom: 18px; overflow-wrap: anywhere; }
+        .dialog-actions { display: flex; gap: 10px; justify-content: flex-end; }
+        .dialog-actions button {
+            flex: 1; min-height: 44px; padding: 10px 16px;
+            border: 1px solid var(--border-light); border-radius: 8px;
+            font-size: 0.9rem; font-weight: 600; cursor: pointer;
+            background: var(--bg-dashboard); color: var(--text-dark);
+        }
+        .dialog-actions button.dialog-ok { background: var(--accent-purple); border-color: var(--accent-purple); color: #fff; }
+        .dialog-actions button.dialog-ok.danger { background: var(--debit-red); border-color: var(--debit-red); }
+
+        /* ===================== UI REFRESH ===================== */
+        :root { --bg-outer:#09090e; --bg-dashboard:#0e0e15; --bg-sidebar:#12121a; --bg-card:#171722; --border-light:#25253a; --table-header-bg:#1d1d2c; --text-muted:#9b9bb4; --shadow-soft:0 1px 2px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.25); --radius-card:16px; }
+        body.light-theme { --bg-outer:#e9ebf3; --bg-dashboard:#f4f5fa; --bg-sidebar:#ffffff; --bg-card:#ffffff; --border-light:#e4e6ef; --table-header-bg:#f1f2f8; --text-muted:#667085; --shadow-soft:0 1px 2px rgba(16,24,40,.05),0 8px 24px rgba(16,24,40,.06); }
+        * { font-family: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif; }
+        body { -webkit-font-smoothing: antialiased; line-height: 1.45; color: var(--text-dark); }
+        :focus-visible { outline: 2px solid var(--accent-purple); outline-offset: 2px; }
+        input:focus-visible, select:focus-visible { outline: none; }
+        main { scrollbar-width: thin; }
+
+        /* sidebar */
+        .logo-box { font-size: 1.05rem; padding: 4px 8px; margin-bottom: 22px; }
+        .logo-box svg { width: 34px; height: 34px; padding: 6px; border-radius: 10px; stroke: #fff; background: linear-gradient(135deg,#9b51e0,#6366f1); box-shadow: 0 4px 12px rgba(99,102,241,.4); }
+        .nav-link { position: relative; border-radius: 12px; padding: 12px 14px; color: var(--text-muted); border: 1px solid transparent; }
+        .nav-link:hover:not(.active) { color: var(--text-dark); }
+        .nav-link.active { background: var(--pill-active); color: var(--text-dark); border-color: transparent; }
+        .nav-link.active svg { color: var(--accent-purple); }
+        .nav-link.active::before { content: ""; position: absolute; left: -18px; top: 10px; bottom: 10px; width: 4px; border-radius: 0 4px 4px 0; background: var(--accent-purple); }
+
+        /* header + controls */
+        header { box-shadow: var(--shadow-soft); }
+        .header-title { font-size: 1.15rem; letter-spacing: -0.01em; }
+        @media (min-width: 601px) { header { position: sticky; top: 0; z-index: 20; } }
+        .header-filter-select, .header-custom-date, .search-container input, .form-inputs-row input, .form-inputs-row select {
+            border-radius: 10px; transition: border-color .15s, box-shadow .15s;
+        }
+        .header-filter-select:focus, .header-custom-date:focus, .search-container input:focus, .form-inputs-row input:focus, .form-inputs-row select:focus {
+            border-color: var(--accent-purple); box-shadow: 0 0 0 3px rgba(155,81,224,.22);
+        }
+        .add-job-btn { background: linear-gradient(135deg,#9b51e0,#6366f1); border-radius: 10px; box-shadow: 0 4px 14px rgba(99,102,241,.35); transition: transform .1s, opacity .2s; }
+        .add-job-btn:active { transform: scale(.98); }
+        .add-job-btn:disabled { opacity: .6; cursor: progress; }
+
+        /* cards */
+        .card-box { padding: 20px 22px; }
+        .card-box h3 { font-size: .95rem; letter-spacing: -0.005em; }
+        .metrics-grid .metric-card:nth-child(1) { --mc: #9b51e0; }
+        .metrics-grid .metric-card:nth-child(2) { --mc: #38bdf8; }
+        .metrics-grid .metric-card:nth-child(3) { --mc: #4caf50; }
+        .metric-card { text-align: left; padding: 18px 20px; box-shadow: inset 0 3px 0 var(--mc, #9b51e0), var(--shadow-soft); }
+        .metric-title { font-size: .7rem; text-transform: uppercase; letter-spacing: .06em; }
+        .metric-value { font-size: 1.7rem; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+        .screen-view.active-screen { animation: viewIn .25s ease; }
+        @keyframes viewIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+        /* tables */
+        th { text-transform: uppercase; letter-spacing: .05em; font-size: .68rem; color: var(--text-muted); }
+        td { font-variant-numeric: tabular-nums; }
+        .empty-row { padding: 28px 12px; color: var(--text-muted); }
+        @media (hover: hover) { tbody tr:hover { background: rgba(155,81,224,.06); } }
+        .badge-credit, .badge-completed, .badge-debit, .badge-pending { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: .72rem; letter-spacing: .02em; }
+        .badge-credit, .badge-completed { background: rgba(76,175,80,.15); }
+        .badge-debit { background: rgba(244,67,54,.15); }
+        .badge-pending { background: rgba(255,152,0,.16); }
+        .edit-btn { background: rgba(245,158,11,.16); color: #f59e0b; }
+        .delete-btn { background: rgba(239,68,68,.15); color: #ef4444; }
+
+        /* login */
+        .login-screen { background: radial-gradient(1000px 520px at 15% -10%, rgba(155,81,224,.28), transparent), radial-gradient(800px 420px at 100% 110%, rgba(99,102,241,.2), transparent), var(--bg-outer); }
+        .login-box { box-shadow: 0 20px 60px rgba(0,0,0,.35); }
+
+        /* phone: bottom tab bar + quick-add button */
+        .tabbar, .fab { display: none; }
+        @media (max-width: 600px) {
+            .tabbar { display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 90; background: var(--bg-sidebar); border-top: 1px solid var(--border-light); padding: 6px max(6px, env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left)); }
+            .tab-item { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 52px; background: none; border: none; border-radius: 12px; color: var(--text-muted); font-size: .68rem; font-weight: 600; cursor: pointer; touch-action: manipulation; }
+            .tab-item svg { width: 22px; height: 22px; stroke: currentColor; stroke-width: 1.8; fill: none; }
+            .tab-item.active { color: var(--accent-purple); background: var(--pill-active); }
+            .fab { display: flex; align-items: center; justify-content: center; position: fixed; right: 16px; bottom: calc(80px + env(safe-area-inset-bottom)); z-index: 89; width: 54px; height: 54px; border: none; border-radius: 50%; color: #fff; cursor: pointer; background: linear-gradient(135deg,#9b51e0,#6366f1); box-shadow: 0 6px 18px rgba(99,102,241,.5); }
+            .fab svg { width: 26px; height: 26px; stroke: currentColor; stroke-width: 2.4; fill: none; }
+            body[data-screen="overview"] .fab { display: none; }
+        }
+
+        /* ============================================================
+           RESPONSIVE: iPad + iPhone / Android
+           ------------------------------------------------------------
+           > 1024px      : permanent sidebar (desktop, iPad landscape Pro)
+           <= 1024px     : sidebar becomes a slide-in drawer (all iPads portrait,
+                           small landscape tablets, phones)
+           601 - 1200px  : tablet grid tuning
+           <= 600px      : phone layout (cards instead of wide tables)
+           pointer:coarse: touch-sized controls, 16px inputs (stops iOS zoom)
+           ============================================================ */
+
+        a, button, label, select, input { touch-action: manipulation; }
+
+        main {
+            --pad-x: 28px;
+            --pad-y: 20px;
+            padding:
+                var(--pad-y)
+                max(var(--pad-x), env(safe-area-inset-right))
+                max(var(--pad-y), env(safe-area-inset-bottom))
+                max(var(--pad-x), env(safe-area-inset-left));
+            overscroll-behavior: contain;
+        }
+
+        .table-container { overscroll-behavior-x: contain; }
+        .flex-table-card .table-container { max-height: min(420px, 55vh); }
+        .form-inputs-row input, .form-inputs-row select { min-width: 0; }
+        #date-filter-wrapper { flex-wrap: wrap; }
+
+        /* ---------- Tablet & below: drawer sidebar ---------- */
+        @media screen and (max-width: 1024px) {
+            main { --pad-x: 18px; --pad-y: 16px; }
+
+            aside {
+                position: fixed;
+                top: 0; left: 0;
+                height: 100vh;
+                height: 100dvh;
+                width: min(300px, 86vw);
+                padding-top: calc(24px + env(safe-area-inset-top));
+                padding-bottom: calc(24px + env(safe-area-inset-bottom));
+                padding-left: calc(18px + env(safe-area-inset-left));
+                transform: translateX(-100%);
+                visibility: hidden;
+                overscroll-behavior: contain;
+                transition: transform 0.3s ease, visibility 0s linear 0.3s, background 0.3s ease, border-color 0.3s ease;
+            }
+            aside.mobile-open {
+                transform: none;
+                visibility: visible;
+                box-shadow: 5px 0 25px rgba(0, 0, 0, 0.5);
+                transition: transform 0.3s ease, visibility 0s, background 0.3s ease, border-color 0.3s ease;
+            }
+
+            .burger-btn {
+                display: flex;
+                width: 44px;
+                height: 44px;
+                padding: 13px 10px;
+                margin-left: -10px;
+            }
+        }
+
+        /* ---------- Tablet grid tuning ---------- */
+        @media screen and (min-width: 601px) and (max-width: 1024px) {
+            .metrics-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        }
+
+        @media screen and (min-width: 601px) and (max-width: 1200px) {
+            /* 3 charts -> 2 columns, last one spans the full row */
+            .overview-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .overview-row > .card-box:last-child:nth-child(odd) { grid-column: 1 / -1; }
+        }
+
+        @media screen and (max-width: 1200px) {
+            /* the 3 "recent" tables need room: stack them full width */
+            .overview-row.tables-row { grid-template-columns: minmax(0, 1fr); }
+            .overview-row.tables-row > .card-box:last-child:nth-child(odd) { grid-column: auto; }
+        }
+
+        /* ---------- Touch devices (iPad + phones) ---------- */
+        @media (pointer: coarse) {
+            /* 16px stops iOS Safari from zooming the page when a field is focused */
+            input, select, textarea { font-size: 16px !important; }
+
+            .form-inputs-row input, .form-inputs-row select,
+            .header-filter-select, .header-custom-date,
+            .search-container input { min-height: 44px; }
+
+            input[type="date"], input[type="time"] {
+                -webkit-appearance: none;
+                appearance: none;
+                text-align: left;
+            }
+
+            .add-job-btn, .dropdown-action-btn, .dropdown-reset-btn { min-height: 44px; }
+            .edit-btn, .delete-btn { min-height: 40px; min-width: 64px; padding: 8px 14px; font-size: 0.85rem; }
+            .nav-link { min-height: 48px; }
+            .nav-submenu { gap: 8px; }
+
+            /* bigger tap area for the theme switch without changing its look */
+            .theme-switch::after { content: ""; position: absolute; top: -9px; bottom: -9px; left: -4px; right: -4px; }
+            .search-container input { padding-left: 34px; }
+            .search-container svg { left: 11px; }
+        }
+
+        /* ---------- Phones ---------- */
+        @media screen and (max-width: 600px) {
+            main { --pad-x: 12px; --pad-y: 12px; gap: 12px; }
+
+            header { padding: 10px 12px; flex-direction: column; align-items: stretch; gap: 10px; }
+            .header-left { width: 100%; justify-content: flex-start; gap: 8px; }
+            .header-title { font-size: 0.95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+            .header-right { width: 100%; gap: 10px; flex-wrap: wrap; }
+            #date-filter-wrapper { flex: 1 1 0; min-width: 0; }
+            .header-filter-select { width: 100%; height: 40px; }
+            .theme-switch-container { order: 2; }
+            .search-container { order: 3; flex: 1 1 100%; max-width: 100%; }
+            .search-container input { height: 40px; }
+
+            /* metric cards -> compact rows */
+            .metrics-grid { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+            .metric-card {
+                display: grid;
+                grid-template-columns: minmax(0, 1fr) auto;
+                grid-template-areas: "t v" "s v";
+                column-gap: 12px;
+                align-items: center;
+                text-align: left;
+                padding: 12px 14px;
+            }
+            .metric-title { grid-area: t; margin: 0; }
+            .metric-sub   { grid-area: s; }
+            .metric-value { grid-area: v; margin: 0; font-size: 1.25rem; }
+
+            .overview-row { grid-template-columns: minmax(0, 1fr); }
+            .card-box { padding: 12px; }
+            .chart-container-box { height: 230px; }
+
+            .form-inputs-row { grid-template-columns: minmax(0, 1fr); }
+            .add-job-btn { width: 100%; text-align: center; }
+
+            /* tables -> stacked cards (labels come from data-label) */
+            .table-container,
+            .flex-table-card .table-container { max-height: none; overflow: visible; }
+            table { display: block; min-width: 0; }
+            thead {
+                position: absolute; width: 1px; height: 1px; overflow: hidden;
+                clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap;
+            }
+            tbody { display: flex; flex-direction: column; gap: 10px; }
+            tr {
+                display: block;
+                background: var(--bg-dashboard);
+                border: 1px solid var(--border-light);
+                border-radius: 10px;
+                padding: 4px 12px;
+            }
+            td {
+                display: flex;
+                justify-content: space-between;
+                align-items: flex-start;
+                gap: 14px;
+                padding: 9px 0;
+                border-bottom: 1px solid var(--border-light);
+                white-space: normal;
+                text-align: right;
+                overflow-wrap: anywhere;
+                font-size: 0.88rem;
+            }
+            td:last-child { border-bottom: none; }
+            td::before {
+                content: attr(data-label);
+                flex: 0 0 auto;
+                color: var(--text-muted);
+                font-size: 0.72rem;
+                font-weight: 600;
+                text-transform: uppercase;
+                letter-spacing: 0.03em;
+                text-align: left;
+                padding-top: 2px;
+            }
+            td.empty-row { justify-content: center; text-align: center; border-bottom: none; }
+            td.empty-row::before { content: none; }
+            td[data-label="Actions"] { gap: 8px; padding-top: 10px; }
+            td[data-label="Actions"]::before { content: none; }
+            td[data-label="Actions"] .edit-btn,
+            td[data-label="Actions"] .delete-btn { flex: 1; margin: 0; min-height: 44px; }
+        }
+
+        @media screen and (max-width: 360px) {
+            .metric-value { font-size: 1.1rem; }
+            .header-title { font-size: 0.88rem; }
+        }
+
+        /* hover effects only where hover exists (no sticky hover after a tap) */
+        @media (hover: none) {
+            .nav-link:hover:not(.active) { background-color: transparent; }
+            .dropdown-action-btn:hover, .add-job-btn:hover, .edit-btn:hover, .delete-btn:hover { opacity: 1; }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            * { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+        }
+        @media screen and (max-width: 600px) { main { padding-bottom: calc(92px + env(safe-area-inset-bottom)); } }
+    </style>
+</head>
+<body data-screen="overview">
+
+<div class="dashboard">
+    <!-- MOBILE OVERLAY BACKDROP -->
+    <div class="sidebar-overlay" id="sidebar-overlay" onclick="toggleMobileSidebar()"></div>
+
+    <!-- SIDEBAR DRAWER -->
+    <aside id="sidebar">
+        <div>
+            <div class="logo-box">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#9b51e0" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+                 <span>Dashboard</span>
+            </div>
+
+            <nav class="nav-section">
+                <a class="nav-link active" data-screen="overview" onclick="switchScreen('overview', this)">
+                    <div class="nav-link-content">
+                        <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+                        Overview
+                    </div>
+                </a>
+                <a class="nav-link" data-screen="work" onclick="switchScreen('work', this)">
+                    <div class="nav-link-content">
+                        <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                        Daily Work Report
+                    </div>
+                </a>
+                <a class="nav-link" data-screen="expenses" onclick="switchScreen('expenses', this)">
+                    <div class="nav-link-content">
+                        <svg viewBox="0 0 24 24"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>
+                        Personal Expenses
+                    </div>
+                </a>
+                <a class="nav-link" data-screen="ledger" onclick="switchScreen('ledger', this)">
+                    <div class="nav-link-content">
+                        <svg viewBox="0 0 24 24"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+                        Salary Ledger
+                    </div>
+                </a>
+
+                <!-- SETTINGS & EXCEL SYNC -->
+                <div>
+                    <a class="nav-link" id="settings-toggle-btn" onclick="toggleSettingsDropdown()">
+                        <div class="nav-link-content">
+                            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06-.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                            Settings & Sync
+                        </div>
+                        <svg class="chevron-icon" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+                    </a>
+                    <div class="nav-submenu" id="settings-submenu">
+                        <input type="file" id="excel-file-input" style="display: none;" accept=".xlsx, .xls" onchange="importFromExcel(event)">
+                        
+                        <!-- DOWNLOAD EXCEL TEMPLATE BUTTON -->
+                        <button class="dropdown-action-btn" onclick="downloadExcelTemplate()">
+                            <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                            Download Template
+                        </button>
+                        <button class="dropdown-action-btn" onclick="document.getElementById('excel-file-input').click()">
+                            <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                            Import from Excel
+                        </button>
+                        <button class="dropdown-action-btn" onclick="exportToExcel()">
+                            <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                            Export All to Excel
+                        </button>
+                        <button class="dropdown-reset-btn" onclick="resetAllData()">
+                            <svg viewBox="0 0 24 24"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+                            Reset All Data
+                        </button>
+                    </div>
+                </div>
+            </nav>
+        </div>
+        <div class="sidebar-user">
+            <div class="sidebar-user-name" id="sidebar-user-name"></div>
+            <button type="button" class="logout-btn" onclick="logout()">Log out</button>
+        </div>
+    </aside>
+
+    <!-- MAIN BODY -->
+    <main>
+        <!-- HEADER -->
+        <header>
+            <div class="header-left">
+                <button class="burger-btn" id="burger-btn" onclick="toggleMobileSidebar()" aria-label="Toggle menu" aria-controls="sidebar" aria-expanded="false">
+                    <span></span>
+                    <span></span>
+                    <span></span>
+                </button>
+                <div class="header-title" id="page-title"> Overview</div>
+            </div>
+            <div class="header-right">
+                <div id="date-filter-wrapper" style="display: flex; align-items: center; gap: 6px;">
+                    <select id="global-date-filter" class="header-filter-select" onchange="handleDateFilterChange()">
+                        <option value="all">All Dates</option>
+                       <option value="yesterday">Yesterday</option>
+                        <option value="today">Today</option>
+                        <option value="week">This Week</option>
+                        <option value="month">This Month</option>
+                        <option value="year">This Year</option>
+                    </select>
+                    <div id="custom-date-container" style="display: none; align-items: center; gap: 4px;">
+                        <input type="date" id="filter-start" class="header-custom-date" onchange="renderAll()">
+                        <input type="date" id="filter-end" class="header-custom-date" onchange="renderAll()">
+                    </div>
+                </div>
+
+                <div class="search-container">
+                    <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                    <input type="text" id="global-search" placeholder="Search records..." oninput="handleSearch(this.value)" autocomplete="off" autocapitalize="none" enterkeyhint="search" aria-label="Search records">
+                </div>
+
+                <div class="theme-switch-container" title="Toggle Light/Dark Theme">
+                    <label class="theme-switch">
+                        <input type="checkbox" id="theme-toggle-switch" onchange="toggleTheme()">
+                        <span class="slider-switch">
+                            <svg viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+                            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+                        </span>
+                    </label>
+                </div>
+            </div>
+        </header>
+
+        <!-- PAGE 1: OVERVIEW SCREEN -->
+        <div id="screen-overview" class="screen-view active-screen">
+            <div class="metrics-grid">
+                <div class="metric-card">
+                    <div class="metric-title">Jobs Completed Today</div>
+                    <div class="metric-value" id="top-jobs-count">0 Tasks</div>
+                    <div class="metric-sub">Logged Activities</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-title">Total Personal Expenses</div>
+                    <div class="metric-value" id="top-total-expenses">$0.00</div>
+                    <div class="metric-sub">Cumulative Outflow</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-title">Net Salary / Ledger Balance</div>
+                    <div class="metric-value" style="color:var(--credit-green);" id="top-net-salary">+$0.00</div>
+                    <div class="metric-sub">Credit Minus Debit</div>
+                </div>
+            </div>
+
+            <!-- 12-MONTH CHARTS ROW FOR OVERVIEW -->
+            <div class="overview-row">
+                <div class="card-box">
+                    <h3>Work Status (12 Months: Jan–Dec)</h3>
+                    <div class="chart-container-box">
+                        <canvas id="overviewWorkChart"></canvas>
+                    </div>
+                </div>
+                <div class="card-box">
+                    <h3>Personal Expenses (12 Months: Jan–Dec)</h3>
+                    <div class="chart-container-box">
+                        <canvas id="overviewExpenseChart"></canvas>
+                    </div>
+                </div>
+                <div class="card-box">
+                    <h3>Salary Ledger (12 Months: Jan–Dec)</h3>
+                    <div class="chart-container-box">
+                        <canvas id="overviewLedgerChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <div class="overview-row tables-row">
+                <div class="card-box">
+                    <h3>Recent Work Activities</h3>
+                    <div class="table-container">
+                        <table role="table">
+                            <thead role="rowgroup"><tr role="row"><th role="columnheader">Date</th><th role="columnheader">Site Name</th><th role="columnheader">Work Details</th><th role="columnheader">Status</th></tr></thead>
+                            <tbody role="rowgroup" id="overview-work-table"></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="card-box">
+                    <h3>Recent Personal Expenses</h3>
+                    <div class="table-container">
+                        <table role="table">
+                            <thead role="rowgroup"><tr role="row"><th role="columnheader">Date</th><th role="columnheader">Category</th><th role="columnheader">Amount</th></tr></thead>
+                            <tbody role="rowgroup" id="overview-expense-table"></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="card-box">
+                    <h3>Recent Financial Transactions</h3>
+                    <div class="table-container">
+                        <table role="table">
+                            <thead role="rowgroup"><tr role="row"><th role="columnheader">Type</th><th role="columnheader">Amount</th><th role="columnheader">Details</th></tr></thead>
+                            <tbody role="rowgroup" id="overview-finance-table"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- PAGE 2: DAILY WORK REPORT SCREEN -->
+        <div id="screen-work" class="screen-view">
+            <div class="metrics-grid">
+                <div class="metric-card">
+                    <div class="metric-title">Total Tasks</div>
+                    <div class="metric-value" id="m-total-tasks">0</div>
+                    <div class="metric-sub">All Logged Jobs</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-title">Completed</div>
+                    <div class="metric-value" style="color:var(--credit-green);" id="m-complete-tasks">0</div>
+                    <div class="metric-sub">Finished Tasks</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-title">Pending</div>
+                    <div class="metric-value" style="color:var(--pending-orange);" id="m-pending-tasks">0</div>
+                    <div class="metric-sub">Work In Progress</div>
+                </div>
+            </div>
+
+            <!-- 12-MONTH CHART FOR WORK REPORT -->
+            <div class="card-box">
+                <h3>12-Month Work Performance Breakdown (Jan–Dec)</h3>
+                <div class="chart-container-box">
+                    <canvas id="workChart"></canvas>
+                </div>
+            </div>
+
+            <div class="card-box flex-table-card">
+                <h3>Daily Work Report & Task Log</h3>
+                <div class="table-container">
+                    <table role="table">
+                        <thead role="rowgroup"><tr role="row"><th role="columnheader">Date</th><th role="columnheader">Site Name</th><th role="columnheader">Work Details</th><th role="columnheader">Start Time</th><th role="columnheader">End Time</th><th role="columnheader">Status</th><th role="columnheader">Actions</th></tr></thead>
+                        <tbody role="rowgroup" id="work-log-table"></tbody>
+                    </table>
+                </div>
+
+                <div class="work-form-container">
+                    <div class="form-inputs-row">
+                        <input type="date" id="work-date">
+                        <input type="text" id="work-site" placeholder="Site Name">
+                        <input type="text" id="work-details" placeholder="Work Details">
+                        <input type="time" id="work-start">
+                        <input type="time" id="work-end">
+                        <select id="work-status">
+                            <option value="Completed">Completed</option>
+                            <option value="Pending">Pending</option>
+                        </select>
+                    </div>
+                    <div style="margin-top: 8px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+                        <button class="add-job-btn" style="background: #2e7d32;" onclick="exportFilteredWorkToExcel()">Export Filtered to Excel</button>
+                        <button class="add-job-btn" id="work-submit-btn" onclick="addWorkLog()">Add Job</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- PAGE 3: PERSONAL EXPENSES SCREEN -->
+        <div id="screen-expenses" class="screen-view">
+            <div class="metrics-grid">
+                <div class="metric-card">
+                    <div class="metric-title">Daily Expenses</div>
+                    <div class="metric-value" id="m-daily-exp">$0.00</div>
+                    <div class="metric-sub">Spent Today</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-title">Weekly Expenses</div>
+                    <div class="metric-value" id="m-weekly-exp">$0.00</div>
+                    <div class="metric-sub">Last 7 Days</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-title">Monthly Expenses</div>
+                    <div class="metric-value" id="m-monthly-exp">$0.00</div>
+                    <div class="metric-sub">Spent This Month</div>
+                </div>
+            </div>
+
+            <!-- 12-MONTH CHART FOR PERSONAL EXPENSES -->
+            <div class="card-box">
+                <h3>12-Month Expense Spending Trend (Jan–Dec)</h3>
+                <div class="chart-container-box">
+                    <canvas id="expenseChart"></canvas>
+                </div>
+            </div>
+
+            <div class="card-box flex-table-card">
+                <h3>Personal Expenses Tracker</h3>
+                <div class="table-container">
+                    <table role="table">
+                        <thead role="rowgroup"><tr role="row"><th role="columnheader">Date</th><th role="columnheader">Category</th><th role="columnheader">Description</th><th role="columnheader">Amount ($)</th><th role="columnheader">Actions</th></tr></thead>
+                        <tbody role="rowgroup" id="expense-table"></tbody>
+                    </table>
+                </div>
+
+                <div class="work-form-container">
+                    <div class="form-inputs-row">
+                        <input type="date" id="exp-date">
+                        <input type="text" id="exp-cat" placeholder="Category (Food, Travel...)">
+                        <input type="text" id="exp-desc" placeholder="Description">
+                        <input type="number" id="exp-amount" placeholder="Amount ($)" step="0.01" inputmode="decimal">
+                    </div>
+                    <div style="margin-top: 8px; display: flex; justify-content: flex-end; gap: 8px;">
+                        <button class="add-job-btn" id="exp-submit-btn" onclick="addExpenseLog()">Add Expense</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- PAGE 4: SALARY LEDGER SCREEN -->
+        <div id="screen-ledger" class="screen-view">
+            <div class="metrics-grid">
+                <div class="metric-card">
+                    <div class="metric-title">Total Credit</div>
+                    <div class="metric-value" style="color:var(--credit-green);" id="m-total-credit">$0.00</div>
+                    <div class="metric-sub">Salary & Inflows</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-title">Total Debit</div>
+                    <div class="metric-value" style="color:var(--debit-red);" id="m-total-debit">$0.00</div>
+                    <div class="metric-sub">Advances & Outflows</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-title">Net Balance</div>
+                    <div class="metric-value" id="m-net-ledger">$0.00</div>
+                    <div class="metric-sub">Current Standing</div>
+                </div>
+            </div>
+
+            <!-- 12-MONTH CHART FOR SALARY LEDGER -->
+            <div class="card-box">
+                <h3>12-Month Salary Ledger Trend: Credit vs Debit (Jan–Dec)</h3>
+                <div class="chart-container-box">
+                    <canvas id="ledgerChart"></canvas>
+                </div>
+            </div>
+
+            <div class="card-box flex-table-card">
+                <h3>Salary Ledger Transactions</h3>
+                <div class="table-container">
+                    <table role="table">
+                        <thead role="rowgroup"><tr role="row"><th role="columnheader">Date</th><th role="columnheader">Type</th><th role="columnheader">Description</th><th role="columnheader">Amount ($)</th><th role="columnheader">Actions</th></tr></thead>
+                        <tbody role="rowgroup" id="ledger-table"></tbody>
+                    </table>
+                </div>
+
+                <div class="work-form-container">
+                    <div class="form-inputs-row">
+                        <input type="date" id="ledger-date">
+                        <select id="ledger-type">
+                            <option value="Credit">Credit (Income)</option>
+                            <option value="Debit">Debit (Advance / Deduction)</option>
+                        </select>
+                        <input type="text" id="ledger-desc" placeholder="Transaction Description">
+                        <input type="number" id="ledger-amount" placeholder="Amount ($)" step="0.01" inputmode="decimal">
+                    </div>
+                    <div style="margin-top: 8px; display: flex; justify-content: flex-end; gap: 8px;">
+                        <button class="add-job-btn" id="ledger-submit-btn" onclick="addLedgerLog()">Add Transaction</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+</div>
+
+<nav class="tabbar" aria-label="Main">
+    <button type="button" class="tab-item active" data-screen="overview" onclick="switchScreen('overview')"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>Overview</button>
+    <button type="button" class="tab-item" data-screen="work" onclick="switchScreen('work')"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>Work</button>
+    <button type="button" class="tab-item" data-screen="expenses" onclick="switchScreen('expenses')"><svg viewBox="0 0 24 24"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>Expenses</button>
+    <button type="button" class="tab-item" data-screen="ledger" onclick="switchScreen('ledger')"><svg viewBox="0 0 24 24"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>Ledger</button>
+    <button type="button" class="tab-item" onclick="toggleMobileSidebar()"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg>More</button>
+</nav>
+<button type="button" class="fab" onclick="fabAdd()" aria-label="Add new entry"><svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button>
+
+<div class="login-screen open" id="login-screen">
+    <div class="login-box">
+        <h2><span>&#9670;</span> Finance Manager</h2>
+        <div class="login-sub">Log in to see your saved records.</div>
+        <div class="login-status" id="login-status">Checking your session&hellip;</div>
+        <form id="login-form" hidden onsubmit="submitLogin(event)">
+            <label for="login-email">Email</label>
+            <input type="email" id="login-email" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+            <label for="login-password">Password</label>
+            <input type="password" id="login-password" autocomplete="current-password" required>
+            <div class="login-error" id="login-error" role="alert"></div>
+            <button type="submit" class="add-job-btn" id="login-submit">Log in</button>
+        </form>
+    </div>
+</div>
+
+<div class="dialog-backdrop" id="dialog-backdrop" aria-hidden="true">
+    <div class="dialog-box" role="alertdialog" aria-modal="true" aria-describedby="dialog-message">
+        <div class="dialog-message" id="dialog-message"></div>
+        <div class="dialog-actions">
+            <button type="button" id="dialog-cancel">Cancel</button>
+            <button type="button" class="dialog-ok" id="dialog-ok">OK</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    // GLOBAL DATA STORAGE & STATE
+    let appData = {
+        workLogs: [],
+        expenses: [],
+        ledger: []
+    };
+
+    let editIds = { work: null, exp: null, ledger: null };   // id of the record being edited (null = adding)
+    let currentUser = null;
+    let chartInstances = {};
+    let searchFilterQuery = '';
+
+    const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const STORAGE_KEY = 'faiz_ali_dashboard_data_v12m';
+    const THEME_KEY = 'faiz_ali_dashboard_theme';
+
+
+    // IN-PAGE DIALOGS (alert()/confirm() are blocked or auto-cancelled in many embedded/preview contexts)
+    let dialogResolve = null;
+    function showDialog({ message, okLabel = 'OK', cancelLabel = 'Cancel', danger = false }) {
+        if (dialogResolve) dialogResolve(false);
+        const backdrop = document.getElementById('dialog-backdrop');
+        const okBtn = document.getElementById('dialog-ok');
+        const cancelBtn = document.getElementById('dialog-cancel');
+        document.getElementById('dialog-message').textContent = message;
+        okBtn.textContent = okLabel;
+        okBtn.classList.toggle('danger', danger);
+        cancelBtn.textContent = cancelLabel || '';
+        cancelBtn.style.display = cancelLabel ? '' : 'none';
+        backdrop.classList.add('open');
+        backdrop.setAttribute('aria-hidden', 'false');
+        setTimeout(() => (cancelLabel ? cancelBtn : okBtn).focus(), 0);
+        return new Promise(resolve => { dialogResolve = resolve; });
+    }
+    function closeDialog(result) {
+        const backdrop = document.getElementById('dialog-backdrop');
+        backdrop.classList.remove('open');
+        backdrop.setAttribute('aria-hidden', 'true');
+        const r = dialogResolve; dialogResolve = null;
+        if (r) r(result);
+    }
+    function askConfirm(message, okLabel = 'Delete') { return showDialog({ message, okLabel, danger: true }); }
+    function notify(message) { return showDialog({ message, cancelLabel: null }); }
+
+    // Local-time YYYY-MM-DD (toISOString() is UTC and gives the wrong "today" near midnight)
+    function localDateStr(d = new Date()) {
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${d.getFullYear()}-${m}-${day}`;
+    }
+
+    // localStorage can throw (iOS Private Browsing, blocked storage) - never let it break the app
+    function storageGet(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
+    function storageSet(key, value) { try { localStorage.setItem(key, value); } catch (e) { console.warn('Storage unavailable:', e); } }
+
+    function onMediaChange(query, handler) {
+        const mq = window.matchMedia(query);
+        if (mq.addEventListener) mq.addEventListener('change', handler); else mq.addListener(handler);
+    }
+
+    // INITIALIZATION ON LOAD
+    window.addEventListener('DOMContentLoaded', () => {
+        if (storageGet(THEME_KEY) === 'light') {
+            document.body.classList.add('light-theme');
+            document.getElementById('theme-toggle-switch').checked = true;
+        }
+        updateThemeColor();
+        setTodayDateInputs();
+        renderAll();
+        bootstrap();
+
+        // Drawer housekeeping: Esc closes it, and it resets when the screen grows past tablet size
+        document.getElementById('dialog-ok').addEventListener('click', () => closeDialog(true));
+        document.getElementById('dialog-cancel').addEventListener('click', () => closeDialog(false));
+        document.getElementById('dialog-backdrop').addEventListener('click', e => { if (e.target.id === 'dialog-backdrop') closeDialog(false); });
+        document.addEventListener('keydown', e => {
+            if (e.key === 'Escape') { if (dialogResolve) closeDialog(false); else setSidebar(false); }
+        });
+        onMediaChange('(min-width: 1025px)', e => { if (e.matches) setSidebar(false); });
+        // Re-draw charts (font sizes / tick density) when crossing the phone breakpoint
+        onMediaChange('(max-width: 600px)', () => renderCharts());
+    });
+
+    function setTodayDateInputs() {
+        const todayStr = localDateStr();
+        document.getElementById('work-date').value = todayStr;
+        document.getElementById('exp-date').value = todayStr;
+        document.getElementById('ledger-date').value = todayStr;
+    }
+
+    // ---------- SERVER API ----------
+    class ApiError extends Error {
+        constructor(message, status) { super(message); this.status = status; }
+    }
+
+    async function api(method, url, body) {
+        let res;
+        try {
+            res = await fetch(url, {
+                method,
+                credentials: 'same-origin',
+                headers: body !== undefined ? { 'Content-Type': 'application/json' } : {},
+                body: body !== undefined ? JSON.stringify(body) : undefined
+            });
+        } catch (e) {
+            throw new ApiError('Cannot reach the server. Check your connection and try again.', 0);
+        }
+        let data = null;
+        try { data = await res.json(); } catch (e) { /* empty or non-JSON body */ }
+        if (res.status === 401 && url !== '/api/login') {
+            showLogin(currentUser ? 'Your session expired. Please log in again.' : '');
+            currentUser = null;
+            throw new ApiError('Please log in again.', 401);
+        }
+        if (!res.ok) throw new ApiError((data && data.error) || `Request failed (${res.status})`, res.status);
+        return data;
+    }
+
+    async function refreshData() {
+        const d = await api('GET', '/api/data');
+        appData = { workLogs: d.workLogs || [], expenses: d.expenses || [], ledger: d.ledger || [] };
+        renderAll();
+    }
+
+    // run a save action with the button disabled (no double submits) and errors shown in a dialog
+    async function runSave(btn, fn) {
+        btn.disabled = true;
+        try { await fn(); }
+        catch (e) { if (e.status !== 401) notify(e.message || 'Could not save. Please try again.'); }
+        finally { btn.disabled = false; }
+    }
+
+    // ---------- LOGIN ----------
+    function setLoginError(msg) { document.getElementById('login-error').textContent = msg || ''; }
+
+    function showLogin(message = '') {
+        document.getElementById('login-screen').classList.add('open');
+        document.getElementById('login-status').hidden = true;
+        document.getElementById('login-form').hidden = false;
+        setLoginError(message);
+        setSidebar(false);
+        setTimeout(() => {
+            const email = document.getElementById('login-email');
+            (email.value ? document.getElementById('login-password') : email).focus();
+        }, 50);
+    }
+
+    function hideLogin() { document.getElementById('login-screen').classList.remove('open'); }
+
+    async function bootstrap() {
+        if (location.protocol === 'file:') {
+            document.getElementById('login-status').textContent =
+                'This page must be opened through the server (for example http://localhost:8000), not by double-clicking the file.';
+            return;
+        }
+        try {
+            const me = await api('GET', '/api/me');
+            currentUser = me.user;
+            await afterLogin();
+        } catch (e) {
+            if (e.status !== 401) {
+                document.getElementById('login-status').textContent = e.message;
+            }
+        }
+    }
+
+    async function afterLogin() {
+        hideLogin();
+        document.getElementById('sidebar-user-name').textContent = currentUser.name + ' \u00b7 ' + currentUser.email;
+        await refreshData();
+        await offerLegacyMigration();
+    }
+
+    async function submitLogin(ev) {
+        ev.preventDefault();
+        const btn = document.getElementById('login-submit');
+        const email = document.getElementById('login-email').value.trim();
+        const password = document.getElementById('login-password').value;
+        btn.disabled = true;
+        setLoginError('');
+        try {
+            const r = await api('POST', '/api/login', { email, password });
+            currentUser = r.user;
+            document.getElementById('login-password').value = '';
+            await afterLogin();
+        } catch (e) {
+            setLoginError(e.message);
+        } finally {
+            btn.disabled = false;
+        }
+    }
+
+    async function logout() {
+        try { await api('POST', '/api/logout', {}); } catch (e) { /* ignore */ }
+        currentUser = null;
+        appData = { workLogs: [], expenses: [], ledger: [] };
+        editIds = { work: null, exp: null, ledger: null };
+        renderAll();
+        showLogin();
+    }
+
+    // Data saved in this browser by the old (offline) version: offer to move it into the database once
+    async function offerLegacyMigration() {
+        const raw = storageGet(STORAGE_KEY);
+        if (!raw) return;
+        let legacy;
+        try { legacy = JSON.parse(raw); } catch (e) { return; }
+        const lists = { workLogs: legacy.workLogs || [], expenses: legacy.expenses || [], ledger: legacy.ledger || [] };
+        const n = lists.workLogs.length + lists.expenses.length + lists.ledger.length;
+        const serverCount = appData.workLogs.length + appData.expenses.length + appData.ledger.length;
+        if (!n || serverCount) return;     // nothing to move, or the database already has data
+        const ok = await showDialog({
+            message: `Found ${n} records saved in this browser by the old version. Upload them to your database?`,
+            okLabel: 'Upload', cancelLabel: 'Not now'
+        });
+        if (!ok) return;
+        try {
+            await api('POST', '/api/import', lists);
+            try { localStorage.removeItem(STORAGE_KEY); } catch (e) { /* ignore */ }
+            await refreshData();
+            notify(`Uploaded ${n} records to the database.`);
+        } catch (e) { if (e.status !== 401) notify(e.message); }
+    }
+
+    // UI CONTROLS
+    function setSidebar(open) {
+        document.getElementById('sidebar').classList.toggle('mobile-open', open);
+        document.getElementById('sidebar-overlay').classList.toggle('active', open);
+        document.getElementById('burger-btn').setAttribute('aria-expanded', String(open));
+    }
+
+    function toggleMobileSidebar() {
+        setSidebar(!document.getElementById('sidebar').classList.contains('mobile-open'));
+    }
+
+    function scrollFormIntoView(inputId) {
+        const el = document.getElementById(inputId);
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    function fabAdd() {
+        const ids = { work: 'work-site', expenses: 'exp-cat', ledger: 'ledger-desc' };
+        scrollFormIntoView(ids[document.body.dataset.screen]);
+    }
+
+    function updateThemeColor() {
+        const meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', document.body.classList.contains('light-theme') ? '#f4f6fa' : '#121218');
+    }
+
+    function toggleSettingsDropdown() {
+        const submenu = document.getElementById('settings-submenu');
+        const btn = document.getElementById('settings-toggle-btn');
+        submenu.classList.toggle('open');
+        btn.classList.toggle('dropdown-open');
+    }
+
+    function switchScreen(screenId, element) {
+        document.querySelectorAll('.screen-view').forEach(s => s.classList.remove('active-screen'));
+        document.querySelectorAll('.nav-link').forEach(n => n.classList.remove('active'));
+        
+        document.getElementById('screen-' + screenId).classList.add('active-screen');
+        document.body.dataset.screen = screenId;
+        document.querySelectorAll('[data-screen]').forEach(n => { if (n !== document.body) n.classList.toggle('active', n.dataset.screen === screenId); });
+
+        const titles = {
+            overview: 'Management Dashboard Overview',
+            work: 'Daily Work Report & Task Logs',
+            expenses: 'Personal Expenses Tracker',
+            ledger: 'Salary Ledger & Accounts'
+        };
+        document.getElementById('page-title').innerText = titles[screenId] || 'Dashboard';
+
+        setSidebar(false);
+        document.querySelector('main').scrollTo({ top: 0 });
+        // charts built while their screen was hidden need a size refresh
+        requestAnimationFrame(() => Object.values(chartInstances).forEach(c => c.resize()));
+    }
+
+    function toggleTheme() {
+        document.body.classList.toggle('light-theme');
+        const isLight = document.body.classList.contains('light-theme');
+        document.getElementById('theme-toggle-switch').checked = isLight;
+        storageSet(THEME_KEY, isLight ? 'light' : 'dark');
+        updateThemeColor();
+        renderCharts();
+    }
+
+    function handleDateFilterChange() {
+        const mode = document.getElementById('global-date-filter').value;
+        const customContainer = document.getElementById('custom-date-container');
+        customContainer.style.display = (mode === 'custom') ? 'flex' : 'none';
+        renderAll();
+    }
+
+    function handleSearch(query) {
+        searchFilterQuery = query.toLowerCase().trim();
+        renderAll();
+    }
+
+    // DATE & SEARCH FILTER
+    function filterItemsByDateAndSearch(items, dateProp = 'date') {
+        const filterMode = document.getElementById('global-date-filter').value;
+        const todayStr = localDateStr();
+        const now = new Date();
+        const yd = new Date(); yd.setDate(yd.getDate() - 1);
+        const yesterdayStr = localDateStr(yd);
+
+        return items.filter(item => {
+            if (searchFilterQuery) {
+                const rowStr = Object.entries(item).filter(([k]) => k !== 'id').map(([, v]) => v).join(' ').toLowerCase();
+                if (!rowStr.includes(searchFilterQuery)) return false;
+            }
+
+            if (filterMode === 'all') return true;
+
+            if (filterMode === 'yesterday') return item[dateProp] === yesterdayStr;
+
+            const itemDate = new Date(item[dateProp]);
+            if (isNaN(itemDate)) return true;
+
+            if (filterMode === 'today') {
+                return item[dateProp] === todayStr;
+            } else if (filterMode === 'week') {
+                const oneWeekAgo = new Date();
+                oneWeekAgo.setDate(now.getDate() - 7);
+                return itemDate >= oneWeekAgo && itemDate <= now;
+            } else if (filterMode === 'month') {
+                return itemDate.getMonth() === now.getMonth() && itemDate.getFullYear() === now.getFullYear();
+            } else if (filterMode === 'year') {
+                return itemDate.getFullYear() === now.getFullYear();
+            } else if (filterMode === 'custom') {
+                const start = document.getElementById('filter-start').value;
+                const end = document.getElementById('filter-end').value;
+                if (start && item[dateProp] < start) return false;
+                if (end && item[dateProp] > end) return false;
+                return true;
+            }
+            return true;
+        });
+    }
+
+    // MAIN RENDER CONTROLLER
+    function renderAll() {
+        renderTables();
+        renderMetrics();
+        renderCharts();
+    }
+
+    // TABLE RENDERING
+    function renderTables() {
+        const filteredWork = filterItemsByDateAndSearch(appData.workLogs);
+        const filteredExp = filterItemsByDateAndSearch(appData.expenses);
+        const filteredLedger = filterItemsByDateAndSearch(appData.ledger);
+
+        // Work Table
+        const workTbody = document.getElementById('work-log-table');
+        if (filteredWork.length === 0) {
+            workTbody.innerHTML = `<tr role="row"><td role="cell" colspan="7" class="empty-row">No work records found.</td></tr>`;
+        } else {
+            workTbody.innerHTML = filteredWork.map((item) => `
+                <tr role="row">
+                    <td role="cell" data-label="Date">${item.date}</td>
+                    <td role="cell" data-label="Site"><b>${escapeHtml(item.site)}</b></td>
+                    <td role="cell" data-label="Details">${escapeHtml(item.details)}</td>
+                    <td role="cell" data-label="Start">${item.start || '-'}</td>
+                    <td role="cell" data-label="End">${item.end || '-'}</td>
+                    <td role="cell" data-label="Status"><span class="${item.status === 'Completed' ? 'badge-completed' : 'badge-pending'}">${item.status}</span></td>
+                    <td role="cell" data-label="Actions">
+                        <button class="edit-btn" onclick="editWorkLog(${Number(item.id)})">Edit</button>
+                        <button class="delete-btn" onclick="deleteWorkLog(${Number(item.id)})">Delete</button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        // Expense Table
+        const expTbody = document.getElementById('expense-table');
+        if (filteredExp.length === 0) {
+            expTbody.innerHTML = `<tr role="row"><td role="cell" colspan="5" class="empty-row">No expense records found.</td></tr>`;
+        } else {
+            expTbody.innerHTML = filteredExp.map((item) => `
+                <tr role="row">
+                    <td role="cell" data-label="Date">${item.date}</td>
+                    <td role="cell" data-label="Category"><b>${escapeHtml(item.category)}</b></td>
+                    <td role="cell" data-label="Description">${escapeHtml(item.description)}</td>
+                    <td role="cell" data-label="Amount">$${Number(item.amount).toFixed(2)}</td>
+                    <td role="cell" data-label="Actions">
+                        <button class="edit-btn" onclick="editExpenseLog(${Number(item.id)})">Edit</button>
+                        <button class="delete-btn" onclick="deleteExpenseLog(${Number(item.id)})">Delete</button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        // Ledger Table
+        const ledgerTbody = document.getElementById('ledger-table');
+        if (filteredLedger.length === 0) {
+            ledgerTbody.innerHTML = `<tr role="row"><td role="cell" colspan="5" class="empty-row">No ledger records found.</td></tr>`;
+        } else {
+            ledgerTbody.innerHTML = filteredLedger.map((item) => `
+                <tr role="row">
+                    <td role="cell" data-label="Date">${item.date}</td>
+                    <td role="cell" data-label="Type"><span class="${item.type === 'Credit' ? 'badge-credit' : 'badge-debit'}">${item.type}</span></td>
+                    <td role="cell" data-label="Description">${escapeHtml(item.description)}</td>
+                    <td role="cell" data-label="Amount">$${Number(item.amount).toFixed(2)}</td>
+                    <td role="cell" data-label="Actions">
+                        <button class="edit-btn" onclick="editLedgerLog(${Number(item.id)})">Edit</button>
+                        <button class="delete-btn" onclick="deleteLedgerLog(${Number(item.id)})">Delete</button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        // Overview Tables
+        document.getElementById('overview-work-table').innerHTML = filteredWork.slice(0, 5).map(item => `
+            <tr role="row">
+                <td role="cell" data-label="Date">${item.date}</td>
+                <td role="cell" data-label="Site">${escapeHtml(item.site)}</td>
+                <td role="cell" data-label="Details">${escapeHtml(item.details)}</td>
+                <td role="cell" data-label="Status"><span class="${item.status === 'Completed' ? 'badge-completed' : 'badge-pending'}">${item.status}</span></td>
+            </tr>
+        `).join('') || `<tr role="row"><td role="cell" colspan="4" class="empty-row">No records</td></tr>`;
+
+        document.getElementById('overview-expense-table').innerHTML = filteredExp.slice(0, 5).map(item => `
+            <tr role="row">
+                <td role="cell" data-label="Date">${item.date}</td>
+                <td role="cell" data-label="Category">${escapeHtml(item.category)}</td>
+                <td role="cell" data-label="Amount">$${Number(item.amount).toFixed(2)}</td>
+            </tr>
+        `).join('') || `<tr role="row"><td role="cell" colspan="3" class="empty-row">No records</td></tr>`;
+
+        document.getElementById('overview-finance-table').innerHTML = filteredLedger.slice(0, 5).map(item => `
+            <tr role="row">
+                <td role="cell" data-label="Type"><span class="${item.type === 'Credit' ? 'badge-credit' : 'badge-debit'}">${item.type}</span></td>
+                <td role="cell" data-label="Amount">$${Number(item.amount).toFixed(2)}</td>
+                <td role="cell" data-label="Details">${escapeHtml(item.description)}</td>
+            </tr>
+        `).join('') || `<tr role="row"><td role="cell" colspan="3" class="empty-row">No records</td></tr>`;
+    }
+
+    // METRICS RENDERING
+    function renderMetrics() {
+        const todayStr = localDateStr();
+        const filteredWork = filterItemsByDateAndSearch(appData.workLogs);
+        const filteredExp = filterItemsByDateAndSearch(appData.expenses);
+        const filteredLedger = filterItemsByDateAndSearch(appData.ledger);
+
+        // Top Header Overview Metrics
+        const jobsToday = appData.workLogs.filter(w => w.date === todayStr && w.status === 'Completed').length;
+        document.getElementById('top-jobs-count').innerText = `${jobsToday} Tasks`;
+
+        const totalExpSum = filteredExp.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+        document.getElementById('top-total-expenses').innerText = `$${totalExpSum.toFixed(2)}`;
+
+        const totalCredit = filteredLedger.filter(l => l.type === 'Credit').reduce((sum, i) => sum + Number(i.amount || 0), 0);
+        const totalDebit = filteredLedger.filter(l => l.type === 'Debit').reduce((sum, i) => sum + Number(i.amount || 0), 0);
+        const netBal = totalCredit - totalDebit;
+        document.getElementById('top-net-salary').innerText = `${netBal >= 0 ? '+' : ''}$${netBal.toFixed(2)}`;
+        document.getElementById('top-net-salary').style.color = netBal >= 0 ? 'var(--credit-green)' : 'var(--debit-red)';
+
+        // Work Screen Cards
+        document.getElementById('m-total-tasks').innerText = filteredWork.length;
+        document.getElementById('m-complete-tasks').innerText = filteredWork.filter(w => w.status === 'Completed').length;
+        document.getElementById('m-pending-tasks').innerText = filteredWork.filter(w => w.status === 'Pending').length;
+
+        // Expense Screen Cards
+        const dailyExp = appData.expenses.filter(e => e.date === todayStr).reduce((sum, e) => sum + Number(e.amount || 0), 0);
+        document.getElementById('m-daily-exp').innerText = `$${dailyExp.toFixed(2)}`;
+        const weekStart = new Date(); weekStart.setDate(weekStart.getDate() - 6);
+        const weekStartStr = localDateStr(weekStart);
+        const monthPrefix = todayStr.slice(0, 7);
+        const sumWhere = fn => appData.expenses.filter(e => typeof e.date === 'string' && fn(e.date)).reduce((sum, e) => sum + Number(e.amount || 0), 0);
+        document.getElementById('m-weekly-exp').innerText = `$${sumWhere(d => d >= weekStartStr && d <= todayStr).toFixed(2)}`;
+        document.getElementById('m-monthly-exp').innerText = `$${sumWhere(d => d.startsWith(monthPrefix)).toFixed(2)}`;
+
+        // Ledger Screen Cards
+        document.getElementById('m-total-credit').innerText = `$${totalCredit.toFixed(2)}`;
+        document.getElementById('m-total-debit').innerText = `$${totalDebit.toFixed(2)}`;
+        document.getElementById('m-net-ledger').innerText = `$${netBal.toFixed(2)}`;
+        document.getElementById('m-net-ledger').style.color = netBal >= 0 ? 'var(--credit-green)' : 'var(--debit-red)';
+    }
+
+    // FORM LOGIC
+    // ---------- DAILY WORK ----------
+    async function addWorkLog() {
+        const date = document.getElementById('work-date').value;
+        const site = document.getElementById('work-site').value.trim();
+        const details = document.getElementById('work-details').value.trim();
+        const start = document.getElementById('work-start').value;
+        const end = document.getElementById('work-end').value;
+        const status = document.getElementById('work-status').value;
+
+        if (!date || !site || !details) {
+            notify('Please fill in Date, Site Name, and Work Details.');
+            return;
+        }
+        const btn = document.getElementById('work-submit-btn');
+        await runSave(btn, async () => {
+            const payload = { date, site, details, start, end, status };
+            if (editIds.work !== null) await api('PUT', `/api/work-logs/${editIds.work}`, payload);
+            else await api('POST', '/api/work-logs', payload);
+            resetWorkEdit();
+            await refreshData();
+        });
+    }
+
+    function resetWorkEdit() {
+        editIds.work = null;
+        document.getElementById('work-submit-btn').innerText = 'Add Job';
+        clearWorkForm();
+    }
+
+    function editWorkLog(id) {
+        const item = appData.workLogs.find(w => w.id === id);
+        if (!item) return;
+        document.getElementById('work-date').value = item.date;
+        document.getElementById('work-site').value = item.site;
+        document.getElementById('work-details').value = item.details;
+        document.getElementById('work-start').value = item.start || '';
+        document.getElementById('work-end').value = item.end || '';
+        document.getElementById('work-status').value = item.status;
+
+        editIds.work = id;
+        document.getElementById('work-submit-btn').innerText = 'Update Job';
+        scrollFormIntoView('work-date');
+    }
+
+    async function deleteWorkLog(id) {
+        if (!(await askConfirm('Delete this job report?'))) return;
+        try {
+            await api('DELETE', `/api/work-logs/${id}`);
+            if (editIds.work === id) resetWorkEdit();
+            await refreshData();
+        } catch (e) { if (e.status !== 401) notify(e.message); }
+    }
+
+    function clearWorkForm() {
+        document.getElementById('work-site').value = '';
+        document.getElementById('work-details').value = '';
+        document.getElementById('work-start').value = '';
+        document.getElementById('work-end').value = '';
+        setTodayDateInputs();
+    }
+
+    // ---------- PERSONAL EXPENSES ----------
+    async function addExpenseLog() {
+        const date = document.getElementById('exp-date').value;
+        const category = document.getElementById('exp-cat').value.trim();
+        const description = document.getElementById('exp-desc').value.trim();
+        const amount = parseFloat(document.getElementById('exp-amount').value);
+
+        if (!date || !category || isNaN(amount)) {
+            notify('Please enter valid Date, Category, and Amount.');
+            return;
+        }
+        const btn = document.getElementById('exp-submit-btn');
+        await runSave(btn, async () => {
+            const payload = { date, category, description, amount };
+            if (editIds.exp !== null) await api('PUT', `/api/expenses/${editIds.exp}`, payload);
+            else await api('POST', '/api/expenses', payload);
+            resetExpenseEdit();
+            await refreshData();
+        });
+    }
+
+    function resetExpenseEdit() {
+        editIds.exp = null;
+        document.getElementById('exp-submit-btn').innerText = 'Add Expense';
+        clearExpenseForm();
+    }
+
+    function editExpenseLog(id) {
+        const item = appData.expenses.find(x => x.id === id);
+        if (!item) return;
+        document.getElementById('exp-date').value = item.date;
+        document.getElementById('exp-cat').value = item.category;
+        document.getElementById('exp-desc').value = item.description;
+        document.getElementById('exp-amount').value = item.amount;
+
+        editIds.exp = id;
+        document.getElementById('exp-submit-btn').innerText = 'Update Expense';
+        scrollFormIntoView('exp-date');
+    }
+
+    async function deleteExpenseLog(id) {
+        if (!(await askConfirm('Delete this expense record?'))) return;
+        try {
+            await api('DELETE', `/api/expenses/${id}`);
+            if (editIds.exp === id) resetExpenseEdit();
+            await refreshData();
+        } catch (e) { if (e.status !== 401) notify(e.message); }
+    }
+
+    function clearExpenseForm() {
+        document.getElementById('exp-cat').value = '';
+        document.getElementById('exp-desc').value = '';
+        document.getElementById('exp-amount').value = '';
+        setTodayDateInputs();
+    }
+
+    // ---------- SALARY LEDGER ----------
+    async function addLedgerLog() {
+        const date = document.getElementById('ledger-date').value;
+        const type = document.getElementById('ledger-type').value;
+        const description = document.getElementById('ledger-desc').value.trim();
+        const amount = parseFloat(document.getElementById('ledger-amount').value);
+
+        if (!date || !description || isNaN(amount)) {
+            notify('Please enter valid Date, Description, and Amount.');
+            return;
+        }
+        const btn = document.getElementById('ledger-submit-btn');
+        await runSave(btn, async () => {
+            const payload = { date, type, description, amount };
+            if (editIds.ledger !== null) await api('PUT', `/api/ledger/${editIds.ledger}`, payload);
+            else await api('POST', '/api/ledger', payload);
+            resetLedgerEdit();
+            await refreshData();
+        });
+    }
+
+    function resetLedgerEdit() {
+        editIds.ledger = null;
+        document.getElementById('ledger-submit-btn').innerText = 'Add Transaction';
+        clearLedgerForm();
+    }
+
+    function editLedgerLog(id) {
+        const item = appData.ledger.find(x => x.id === id);
+        if (!item) return;
+        document.getElementById('ledger-date').value = item.date;
+        document.getElementById('ledger-type').value = item.type;
+        document.getElementById('ledger-desc').value = item.description;
+        document.getElementById('ledger-amount').value = item.amount;
+
+        editIds.ledger = id;
+        document.getElementById('ledger-submit-btn').innerText = 'Update Transaction';
+        scrollFormIntoView('ledger-date');
+    }
+
+    async function deleteLedgerLog(id) {
+        if (!(await askConfirm('Delete this ledger entry?'))) return;
+        try {
+            await api('DELETE', `/api/ledger/${id}`);
+            if (editIds.ledger === id) resetLedgerEdit();
+            await refreshData();
+        } catch (e) { if (e.status !== 401) notify(e.message); }
+    }
+
+    function clearLedgerForm() {
+        document.getElementById('ledger-desc').value = '';
+        document.getElementById('ledger-amount').value = '';
+        setTodayDateInputs();
+    }
+
+    // 12-MONTH DATA AGGREGATOR FUNCTION
+    function get12MonthAggregates(items, valueField = null, filterFn = null) {
+        const monthlyTotals = new Array(12).fill(0);
+        items.forEach(item => {
+            if (!item.date) return;
+            const d = new Date(item.date);
+            if (isNaN(d)) return;
+            const monthIndex = d.getMonth(); // 0 = Jan, 11 = Dec
+            if (!filterFn || filterFn(item)) {
+                if (valueField) {
+                    monthlyTotals[monthIndex] += Number(item[valueField] || 0);
+                } else {
+                    monthlyTotals[monthIndex] += 1;
+                }
+            }
+        });
+        return monthlyTotals;
+    }
+
+    // CHARTS RENDERER - GUARANTEED 12 MONTHS ACROSS ALL 4 PAGES
+    function renderCharts() {
+        const isLight = document.body.classList.contains('light-theme');
+        const textColor = isLight ? '#1f2937' : '#a0a0b0';
+        const gridColor = isLight ? '#e5e7eb' : '#2a2a38';
+
+        const isSmall = window.matchMedia('(max-width: 600px)').matches;
+        const tickSize = isSmall ? 9 : 10;
+
+        const chartOptions = {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { 
+                legend: { labels: { color: textColor, font: { size: isSmall ? 10 : 11 }, boxWidth: isSmall ? 10 : 40 } } 
+            },
+            scales: {
+                x: { ticks: { color: textColor, font: { size: tickSize }, maxRotation: 0, autoSkip: true }, grid: { color: gridColor } },
+                y: { ticks: { color: textColor, font: { size: tickSize }, maxTicksLimit: isSmall ? 6 : 8 }, grid: { color: gridColor }, beginAtZero: true }
+            }
+        };
+
+        // Aggregated 12 Month Totals (Jan through Dec)
+        const workCompleted12M = get12MonthAggregates(appData.workLogs, null, w => w.status === 'Completed');
+        const workPending12M = get12MonthAggregates(appData.workLogs, null, w => w.status === 'Pending');
+        const expenses12M = get12MonthAggregates(appData.expenses, 'amount');
+        const ledgerCredit12M = get12MonthAggregates(appData.ledger, 'amount', l => l.type === 'Credit');
+        const ledgerDebit12M = get12MonthAggregates(appData.ledger, 'amount', l => l.type === 'Debit');
+
+        // PAGE 1: OVERVIEW SCREEN CHARTS (12 Months)
+        createOrUpdateChart('overviewWorkChart', 'bar', {
+            labels: MONTH_NAMES,
+            datasets: [
+                { label: 'Completed', data: workCompleted12M, backgroundColor: '#4caf50', borderRadius: 3 },
+                { label: 'Pending', data: workPending12M, backgroundColor: '#ff9800', borderRadius: 3 }
+            ]
+        }, chartOptions);
+
+        createOrUpdateChart('overviewExpenseChart', 'line', {
+            labels: MONTH_NAMES,
+            datasets: [{
+                label: 'Expenses ($)',
+                data: expenses12M,
+                borderColor: '#9b51e0',
+                backgroundColor: 'rgba(155, 81, 224, 0.15)',
+                fill: true,
+                tension: 0.3,
+                borderWidth: 2
+            }]
+        }, chartOptions);
+
+        createOrUpdateChart('overviewLedgerChart', 'bar', {
+            labels: MONTH_NAMES,
+            datasets: [
+                { label: 'Credit ($)', data: ledgerCredit12M, backgroundColor: '#4caf50', borderRadius: 3 },
+                { label: 'Debit ($)', data: ledgerDebit12M, backgroundColor: '#f44336', borderRadius: 3 }
+            ]
+        }, chartOptions);
+
+        // PAGE 2: DAILY WORK SCREEN CHART (12 Months)
+        createOrUpdateChart('workChart', 'bar', {
+            labels: MONTH_NAMES,
+            datasets: [
+                { label: 'Completed Tasks', data: workCompleted12M, backgroundColor: '#4caf50', borderRadius: 3 },
+                { label: 'Pending Tasks', data: workPending12M, backgroundColor: '#ff9800', borderRadius: 3 }
+            ]
+        }, chartOptions);
+
+        // PAGE 3: PERSONAL EXPENSES SCREEN CHART (12 Months)
+        createOrUpdateChart('expenseChart', 'bar', {
+            labels: MONTH_NAMES,
+            datasets: [{
+                label: 'Monthly Expenses ($)',
+                data: expenses12M,
+                backgroundColor: '#9b51e0',
+                borderRadius: 4
+            }]
+        }, chartOptions);
+
+        // PAGE 4: SALARY LEDGER SCREEN CHART (12 Months)
+        createOrUpdateChart('ledgerChart', 'bar', {
+            labels: MONTH_NAMES,
+            datasets: [
+                { label: 'Credit (Salary/Income)', data: ledgerCredit12M, backgroundColor: '#4caf50', borderRadius: 3 },
+                { label: 'Debit (Deductions/Advances)', data: ledgerDebit12M, backgroundColor: '#f44336', borderRadius: 3 }
+            ]
+        }, chartOptions);
+    }
+
+    function createOrUpdateChart(canvasId, type, data, options) {
+        const canvas = document.getElementById(canvasId);
+        if (!canvas) return;
+        const ctx = canvas.getContext('2d');
+
+        if (chartInstances[canvasId]) {
+            chartInstances[canvasId].destroy();
+        }
+
+        chartInstances[canvasId] = new Chart(ctx, { type, data, options });
+    }
+
+    // EXCEL TEMPLATE DOWNLOAD
+    function downloadExcelTemplate() {
+        const wb = XLSX.utils.book_new();
+
+        // Sample Data Templates matching app schema
+        const sampleWork = [
+            { date: "2026-08-16", site: "HQ Building", details: "CCTV & Network Check", start: "09:00", end: "12:00", status: "Completed" },
+            { date: "2026-08-17", site: "Warehouse 1", details: "AcuSense NVR Config", start: "10:00", end: "14:00", status: "Pending" }
+        ];
+
+        const sampleExpenses = [
+            { date: "2026-08-16", category: "Food", description: "Lunch Allowance", amount: 15.50 },
+            { date: "2026-08-17", category: "Travel", description: "Site Taxi Fare", amount: 20.00 }
+        ];
+
+        const sampleLedger = [
+            { date: "2026-08-01", type: "Credit", description: "Monthly Salary", amount: 2500.00 },
+            { date: "2026-08-10", type: "Debit", description: "Advance Request", amount: 200.00 }
+        ];
+
+        const wsWork = XLSX.utils.json_to_sheet(sampleWork);
+        const wsExp = XLSX.utils.json_to_sheet(sampleExpenses);
+        const wsLedger = XLSX.utils.json_to_sheet(sampleLedger);
+
+        XLSX.utils.book_append_sheet(wb, wsWork, "Daily Work Log");
+        XLSX.utils.book_append_sheet(wb, wsExp, "Expenses");
+        XLSX.utils.book_append_sheet(wb, wsLedger, "Salary Ledger");
+
+        XLSX.writeFile(wb, "Import_Template_Dashboard.xlsx");
+    }
+
+    // EXCEL EXPORT & IMPORT
+    function exportToExcel() {
+        const wb = XLSX.utils.book_new();
+
+        const wsWork = XLSX.utils.json_to_sheet(appData.workLogs);
+        const wsExp = XLSX.utils.json_to_sheet(appData.expenses);
+        const wsLedger = XLSX.utils.json_to_sheet(appData.ledger);
+
+        XLSX.utils.book_append_sheet(wb, wsWork, "Daily Work Log");
+        XLSX.utils.book_append_sheet(wb, wsExp, "Expenses");
+        XLSX.utils.book_append_sheet(wb, wsLedger, "Salary Ledger");
+
+        XLSX.writeFile(wb, "Faiz_Ali_12Month_Dashboard.xlsx");
+    }
+
+    function exportFilteredWorkToExcel() {
+        const filtered = filterItemsByDateAndSearch(appData.workLogs);
+        const ws = XLSX.utils.json_to_sheet(filtered);
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, "Filtered Work Report");
+        XLSX.writeFile(wb, "Work_Report_Filtered.xlsx");
+    }
+
+    function importFromExcel(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+        e.target.value = '';   // lets the same file be picked again later
+
+        const reader = new FileReader();
+        reader.onload = async function(evt) {
+            const payload = {};
+            const names = [];
+            try {
+                const workbook = XLSX.read(new Uint8Array(evt.target.result), { type: 'array' });
+                const sheets = [['Daily Work Log', 'workLogs'], ['Expenses', 'expenses'], ['Salary Ledger', 'ledger']];
+                sheets.forEach(([sheetName, key]) => {
+                    if (workbook.SheetNames.includes(sheetName)) {
+                        payload[key] = XLSX.utils.sheet_to_json(workbook.Sheets[sheetName]);
+                        names.push(sheetName);
+                    }
+                });
+            } catch (err) {
+                notify('Failed to read the Excel file. Make sure it is a valid .xlsx file.');
+                return;
+            }
+            if (!names.length) {
+                notify('No matching sheets found. Expected: "Daily Work Log", "Expenses" and/or "Salary Ledger". Use "Download Template" for the right format.');
+                return;
+            }
+            const ok = await showDialog({
+                message: `Importing REPLACES the records already in the database for: ${names.join(', ')}. Continue?`,
+                okLabel: 'Import', danger: true
+            });
+            if (!ok) return;
+            try {
+                const r = (await api('POST', '/api/import', payload)).result;
+                await refreshData();
+                const labels = { workLogs: 'Work', expenses: 'Expenses', ledger: 'Ledger' };
+                notify('Import finished. ' + Object.keys(r).map(k =>
+                    `${labels[k]}: ${r[k].imported} imported` + (r[k].skipped ? `, ${r[k].skipped} skipped (invalid rows)` : '')).join(' | '));
+            } catch (err) { if (err.status !== 401) notify(err.message); }
+        };
+        reader.readAsArrayBuffer(file);
+    }
+
+    async function resetAllData() {
+        if (!(await askConfirm('Delete ALL your records (work, expenses and ledger) from the database? This cannot be undone.', 'Delete All'))) return;
+        setSidebar(false);
+        try {
+            await api('DELETE', '/api/data');
+            editIds = { work: null, exp: null, ledger: null };
+            await refreshData();
+        } catch (e) { if (e.status !== 401) notify(e.message); }
+    }
+
+    function escapeHtml(str) {
+        if (!str) return '';
+        return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+</script>
+</body>
+</html>
